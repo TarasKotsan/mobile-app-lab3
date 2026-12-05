@@ -1,98 +1,72 @@
-import React, { useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  TextInput,
-  Button,
-  StatusBar,
-} from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StatusBar, ActivityIndicator, View } from 'react-native';
+import { NavigationContainer, InitialState } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { RootStackParamList } from './navigation/types';
+import LoginScreen from './screens/LoginScreen';
+import HomeScreen from './screens/HomeScreen';
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+const NAV_PERSISTENCE_KEY = '@navigation_state_v1';
 
 export default function App() {
-  const [username, setUsername] = useState<string>('');
-  const [showGreeting, setShowGreeting] = useState<boolean>(false);
+  const [isReady, setIsReady] = useState(false);
+  const [initialState, setInitialState] = useState<InitialState | undefined>();
 
-  const handleLogin = () => {
-    if (username.trim().length > 0) {
-      setShowGreeting(true);
-    }
-  };
+  useEffect(() => {
+    const restoreState = async () => {
+      try {
+        const savedStateString = await AsyncStorage.getItem(NAV_PERSISTENCE_KEY);
+        if (savedStateString) {
+          setInitialState(JSON.parse(savedStateString));
+          console.log('[Persistence] Відновлено стек навігації');
+        }
+      } catch (e) {
+        console.error('Помилка відновлення навігації:', e);
+      } finally {
+        setIsReady(true);
+      }
+    };
+
+    restoreState();
+  }, []);
+
+  if (!isReady) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#121212', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#4F8EF7" />
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
+    <NavigationContainer
+      initialState={initialState}
+      onStateChange={(state) =>
+        AsyncStorage.setItem(NAV_PERSISTENCE_KEY, JSON.stringify(state))
+      }
+    >
       <StatusBar barStyle="light-content" />
-      <View style={styles.card}>
-        <Text style={styles.title}>Авторизація</Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="Введіть ваше ім'я"
-          placeholderTextColor="#888888"
-          value={username}
-          onChangeText={(text) => {
-            setUsername(text);
-            if (showGreeting) setShowGreeting(false);
-          }}
+      <Stack.Navigator
+        initialRouteName="Login"
+        screenOptions={{
+          headerStyle: { backgroundColor: '#1E1E1E' },
+          headerTintColor: '#FFFFFF',
+          headerTitleStyle: { fontWeight: 'bold' },
+        }}
+      >
+        <Stack.Screen
+          name="Login"
+          component={LoginScreen}
+          options={{ title: 'Авторизація' }}
         />
-
-        <View style={styles.buttonContainer}>
-          <Button title="Увійти" color="#4F8EF7" onPress={handleLogin} />
-        </View>
-
-        {showGreeting && (
-          <Text style={styles.greeting}>Привіт, {username}!</Text>
-        )}
-      </View>
-    </View>
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={{ title: 'Головна' }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#121212',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  card: {
-    width: '100%',
-    backgroundColor: '#1E1E1E',
-    borderRadius: 12,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 20,
-    textAlign: 'center',
-  },
-  input: {
-    backgroundColor: '#2C2C2C',
-    color: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#3D3D3D',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    marginBottom: 16,
-  },
-  buttonContainer: {
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  greeting: {
-    marginTop: 20,
-    fontSize: 20,
-    fontWeight: '600',
-    color: '#4ADE80',
-    textAlign: 'center',
-  },
-});
