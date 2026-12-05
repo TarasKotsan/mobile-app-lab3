@@ -1,88 +1,95 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   TextInput,
   Button,
-  AppState,
-  AppStateStatus,
+  TouchableOpacity,
+  Switch,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from '@react-navigation/native';
 import { LoginScreenProps } from '../navigation/types';
-
-const INPUT_STORAGE_KEY = '@saved_username_input';
+import { useUserStore } from '../store/useUserStore';
 
 export default function LoginScreen({ navigation }: LoginScreenProps) {
-  const [enteredName, setEnteredName] = useState<string>('');
+  const {
+    users,
+    darkTheme,
+    rememberMe,
+    addUser,
+    loadToken,
+    toggleTheme,
+    setRememberMe,
+  } = useUserStore();
 
-  // 1. Відновлення збереженого тексту поля вводу після перезапуску додатку
+  const [username, setUsername] = useState<string>('');
+
   useEffect(() => {
-    const loadSavedInput = async () => {
-      try {
-        const saved = await AsyncStorage.getItem(INPUT_STORAGE_KEY);
-        if (saved !== null) {
-          setEnteredName(saved);
-          console.log('[Persistence] Відновлено ім’я з пам’яті:', saved);
-        }
-      } catch (e) {
-        console.error('Помилка читання стану:', e);
-      }
-    };
-    loadSavedInput();
+    loadToken();
   }, []);
 
-  // 2. Підписка на AppState (active / background / inactive)
   useEffect(() => {
-    const subscription = AppState.addEventListener(
-      'change',
-      (nextAppState: AppStateStatus) => {
-        console.log(`[AppState] Стан додатку змінився на: ${nextAppState}`);
-      }
-    );
-    return () => subscription.remove();
-  }, []);
+    if (rememberMe && users.length > 0 && !username) {
+      setUsername(users[0]);
+    }
+  }, [rememberMe, users]);
 
-  // 3. Подія фокусу екрана (useFocusEffect)
-  useFocusEffect(
-    useCallback(() => {
-      console.log('[Focus] Екран LoginScreen отримав фокус');
-      return () => {
-        console.log('[Focus] Екран LoginScreen втратив фокус');
-      };
-    }, [])
-  );
-
-  const handleChangeText = async (text: string) => {
-    setEnteredName(text);
-    try {
-      await AsyncStorage.setItem(INPUT_STORAGE_KEY, text);
-    } catch (e) {
-      console.error('Помилка збереження стану:', e);
+  const handleLogin = async () => {
+    if (username.trim().length > 0) {
+      await addUser(username.trim());
+      navigation.navigate('Home', { username: username.trim() });
     }
   };
 
-  const handleLogin = () => {
-    if (enteredName.trim().length > 0) {
-      navigation.navigate('Home', { username: enteredName.trim() });
-    }
-  };
+  const bg = darkTheme ? '#121212' : '#F1F5F9';
+  const cardBg = darkTheme ? '#1E1E1E' : '#FFFFFF';
+  const textColor = darkTheme ? '#FFFFFF' : '#0F172A';
+  const subColor = darkTheme ? '#94A3B8' : '#475569';
+  const inputBg = darkTheme ? '#2C2C2C' : '#F8FAFC';
 
   return (
-    <View style={styles.container}>
-      <View style={styles.card}>
-        <Text style={styles.title}>Авторизація</Text>
+    <View style={[styles.container, { backgroundColor: bg }]}>
+      <View style={[styles.card, { backgroundColor: cardBg }]}>
+        <Text style={[styles.title, { color: textColor }]}>Авторизація</Text>
+
         <TextInput
-          style={styles.input}
+          style={[styles.input, { backgroundColor: inputBg, color: textColor }]}
           placeholder="Введіть ваше ім'я"
           placeholderTextColor="#888888"
-          value={enteredName}
-          onChangeText={handleChangeText}
+          value={username}
+          onChangeText={setUsername}
         />
+
+        <View style={styles.settingRow}>
+          <Text style={{ color: textColor, fontSize: 15 }}>Темна тема (AsyncStorage)</Text>
+          <Switch value={darkTheme} onValueChange={toggleTheme} />
+        </View>
+
+        <View style={styles.settingRow}>
+          <Text style={{ color: textColor, fontSize: 15 }}>Запам'ятати мене</Text>
+          <Switch value={rememberMe} onValueChange={setRememberMe} />
+        </View>
+
         <View style={styles.buttonContainer}>
           <Button title="Увійти" color="#4F8EF7" onPress={handleLogin} />
         </View>
+
+        {users.length > 0 && (
+          <View style={styles.historyBox}>
+            <Text style={[styles.historyTitle, { color: subColor }]}>
+              Збережена історія входів (Zustand + AsyncStorage):
+            </Text>
+            {users.map((item, idx) => (
+              <TouchableOpacity
+                key={idx}
+                style={[styles.historyItem, { backgroundColor: inputBg }]}
+                onPress={() => setUsername(item)}
+              >
+                <Text style={{ color: textColor, fontSize: 15 }}>• {item}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
     </View>
   );
@@ -91,38 +98,56 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#121212',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   card: {
     width: '100%',
-    backgroundColor: '#1E1E1E',
     borderRadius: 12,
-    padding: 24,
+    padding: 22,
     elevation: 6,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#FFFFFF',
-    marginBottom: 20,
+    marginBottom: 18,
     textAlign: 'center',
   },
   input: {
-    backgroundColor: '#2C2C2C',
-    color: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#3D3D3D',
     borderRadius: 8,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
     fontSize: 16,
-    marginBottom: 16,
+    marginBottom: 14,
+  },
+  settingRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
   },
   buttonContainer: {
     borderRadius: 8,
     overflow: 'hidden',
+    marginTop: 6,
+  },
+  historyBox: {
+    marginTop: 20,
+    borderTopWidth: 1,
+    borderTopColor: '#334155',
+    paddingTop: 12,
+  },
+  historyTitle: {
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  historyItem: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 6,
+    marginBottom: 6,
   },
 });
